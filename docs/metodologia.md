@@ -1,0 +1,57 @@
+# Parte 2 · Evidencia, decisiones y resultados
+
+## A · Validación y exploración
+
+Malla nominal de 217 440 minutos (inicio incluido, 1 de mayo excluido), sellos sin zona explícita. Verificamos SHA-256, parseo, estación, orden, repetición exacta y llave temporal. La política conservadora excluye observaciones fuera de malla y conflictos; no borra ni modifica la entrada. No se adivinan unidades: `nivel` conserva la unidad de origen y puede tener valores negativos si el cero de referencia es arbitrario. Direcciones en grados probables se agregan circularmente y se comparan mediante seno/coseno. Estadísticos univariados, códigos y agrupaciones quedan en los CSV derivados; el tablero permite observar las series en contexto.
+
+| Prioridad | Evidencia verificable | Riesgo y acción |
+|---|---|---|
+| Alta · Disponibilidad 6004 | 2 631 min ausentes en 214 rachas; mayor hueco 1 753 minutos entre 8 abr. 10:41 y 9 abr. 15:53 nominales; 1 826 minutos ausentes de abril | Pérdida concentrada, no ruido aislado. Verificar telemetría y periodos de mantenimiento; no rellenar estas lagunas largas para operar. |
+| Alta · Alineación 6004 | 15 registros no coinciden con el minuto exacto; redondear a ±30 s recuperaría 14 llaves netas y genera 1 colisión. Radiación media máxima a las 17:00 nominales frente a t a las 13:00. | Revisar reloj, offset y zonas de cada feed. No convertir por defecto ni fusionar la colisión sin evidencia. |
+| Alta · Niveles extremos 803 | 5 041 minutos >100 (umbral exploratorio en unidad fuente) agrupados en diciembre/marzo; todos con códigos 151 o 251. Mediana por código 1: 2.60; por 151: 164.90. | Podrían mezclar crecientes, cambios de datum o configuración. Conservar, revisar bitácora y corroborar sensores. No aplicar umbral físico a valores negativos sin datum. |
+| Alta · Centinelas en lluvia 35 | Sin huecos de timestamp, pero cada canal trae 7 valores −999. Valor cero ≥98.96% de las observaciones válidas de cada canal; escalones de 0.254 dominan los positivos. | No mezclar ceros secos con faltantes; completar un acumulado solo con 60 minutos válidos. Confirmar unidad, pulsos y significado exacto de p1/p2. |
+| Media · Caracterización 367/803 | 367: 43 minutos ausentes en 22 huecos; 803: 122 minutos en 20, máximo 35. No hay duplicados exactos ni de llave observados. | Conservar episodios visibles incluso si el porcentaje global parece saludable. |
+
+Los canales p1/p2 rara vez descienden en términos absolutos porque son mayoritariamente cero, pero retornan a cero tras pulsos y presentan alta coincidencia. Esto apoya, no prueba, interpretarlos como incrementos por minuto. No usar p1+p2: podrían ser canales redundantes. La conformidad del nivel mide solo controles configurados; el 100% no valida magnitud/unidad.
+
+**Distribuciones y ciclos.** Humedad y temperatura anticorrelacionadas; t muestra perfil diurno (16.4–24.2 según la hora promedio) y variación mensual moderada (aprox. 19.0–19.7). La radiación está en cero cerca de la mitad de los minutos admisibles, con máximos diurnos y mayor promedio horario en marzo/abril que enero en este periodo. El nivel cambia mucho entre meses (medias ~20.58 en diciembre y ~2.84 en enero), lo que refuerza revisión por régimen antes de inferir tendencia. Las medias por día de semana para nivel y lluvia varían, pero pocos episodios pueden dominarlas: no hay evidencia para imponer una estacionalidad semanal ni para inferir una anual a partir de cinco meses. Los perfiles por hora, día y mes son descriptivos; hay cobertura total nominal fija, por lo que los conteos por hora son comparables.
+
+## B · Pronóstico
+
+Variables: **t** (ciclo diurno y operación), **nivel** (riesgo hidrológico), **radiacion** (día/noche y nubes), **p1** (lluvia intermitente). Hora nominal: media con ≥45 observaciones para continuas; total únicamente con 60 para lluvia. Valores fuera de rango e inequívocos centinelas se convierten en nulos; no se usan banderas fuente para excluir ni se eliminan extremos solo por detector. No se imputan objetivos y las métricas usan horas observadas; las características faltantes se imputan con medianas del entrenamiento, no futuras.
+
+Separé tendencia (mediana móvil de 24 horas) y perfil horario de las desviaciones, de forma descriptiva y aditiva. La ACF a 24 h antes/después es 0.822→0.176 para t y 0.865→0.211 para radiación: hay patrón diario fuerte, pero en ambas quedan dependencias a lag 1. Nivel sigue autocorrelacionado y muestra diferencias de régimen; lluvia tiene ACF diaria pequeña (~0.029), con predominio de ceros. La constancia de media/varianza no es defendible para las series crudas; el diagnóstico es descriptivo, no una prueba formal de raíz unitaria. La descomposición centrada no entra al modelo.
+
+**Validación:** cuatro orígenes expansivos (1 feb., 1 mar., 1 abr. y 17 abr.); antes de cada uno, 10 días de calibración separados y luego siete días fuera de muestra. En cada ventana se emite pronóstico a **una hora**, actualizando rezagos con observaciones que ya ocurrieron, no un pronóstico a siete días. Naïve: misma hora del día anterior para continuas (si falta, última hora), persistencia para lluvia, con mediana de entrenamiento si faltan ambas. Los dos enfoques comparables son una regresión autorregresiva regularizada (estadístico) y árboles de gradiente, iguales entradas rezagadas y armónicas. Para lluvia, dos partes: probabilidad de ocurrencia × monto condicionado; frecuencia empírica suavizada por hora y media húmeda en el estadístico, clasificador y regresor condicionados en ML. No se ajusta hiperparámetro con los bloques de prueba.
+
+**Intervalos:** cuantiles 5/95 de residuos de calibración; truncados a cero en lluvia y radiación. MAE/RMSE se calculan con el mismo conjunto observado por origen; MASE divide MAE por error ingenuo de entrenamiento (retardo 24 para continuas, 1 para lluvia). Se informa cobertura y amplitud además de cobertura y MAE donde llovió. Los intervalos son marginales; no hay garantía al cambiar régimen, al faltar observaciones ni para tormentas. La evaluación por bloques no cubre por igual extremos raros. Ver métricas y pronósticos por origen en `outputs/`.
+
+**Decisión provisional:** t, priorizar regresión para operación por interpretabilidad, dado que su MAE es casi igual al de ML (0.436 vs 0.430) y supera la referencia (1.189); monitorizar cobertura. Nivel, estadístico (1.097 vs 1.250) solo como apoyo mientras se valide el datum; no extrapolar a crecientes. Radiación: árboles si prima MAE (51.06 contra 54.91), pero elegir estadístico si importa más reducir errores grandes (RMSE 95.23 vs 98.94); ambas dependen de validar el reloj. Lluvia: ML reduce MAE frente a persistencia (0.391 vs 0.423), pero MASE >1. En 57 horas húmedas de los cuatro bloques, la cobertura media por origen del intervalo fue solo 20.3% para ML frente a 46.2% para el estadístico (frente a coberturas globales de 89.4% y 92.4%). Por tanto, no usarlo como alerta sin radar, más eventos y calibración condicionada.
+
+## C · Anomalías y discrepancias
+
+Reglas a minuto: rangos amplios donde las unidades son defendibles, sentinelas, saltos consecutivos, congelamiento prolongado de t/nivel/presión y coherencia de ráfaga/velocidad o canales de lluvia. El detector estadístico aplica un umbral robusto a la magnitud del cambio (mediana + 8 MAD normalizadas y un piso por variable), calibrado en diciembre y aplicado desde enero. Huecos se registran aparte. `eventos.csv` contiene intervalos contiguos por regla, tipo hipotético y severidad. Las reglas conservadoras excluyen del valor analizable centinelas y fuera de rango, no sospechas de salto, banderas externas o extremos.
+
+Proxy: `calidad != 1`, solo donde existe código; MAD se compara cuando tiene un cambio válido. Controles frente a proxy no miden sensibilidad real del sensor ni equivalencia de taxonomías. Ejemplos: para nivel, MAD obtiene ~0.505 de precisión y ~0.037 de exhaustividad contra el proxy, mientras la regla determinista tiene ~0.846 y ~0.001; para p1, determinista ~0.889 y ~0.163. Las fechas y ejemplos de desacuerdo se publican en `desacuerdos.csv`; en t, código 154 del 31 de enero 05:18–06:14 no coincide con las reglas elegidas. Casos: el hueco largo de 6004 sugiere comunicación/registro, los segundos no alineados sugieren reloj/configuración, −999 sugiere falla codificada/ausencia, y un pulso positivo de p1 corroborado por p2 sugiere evento físico antes que falla (sin verificación espacial). Contrastar con bitácora, lluvia vecina, inspección de calibración y transiciones de unidades; no borrar un extremo por un detector.
+
+### Diccionario preliminar
+
+- **1**: modal en las cuatro estaciones, posible estado rutinario; no garantiza corrección.
+- **2**: no modal; en 35 predomina el cero con este código, insuficiente para inferir su intención.
+- **151/251**: asociados a niveles altos en 803; en 35, 151 también aparece con −999. No inferir significado universal.
+- **1502/2502**: en nivel, distribuciones distintas (medianas de 4.50/8.60); **1504** se concentra en valores bajos (mediana −0.50). 
+- **1582/1583**: en 6004 asociados respectivamente a valores bajos/altos (medianas 2.73/1153.80 dentro de malla).
+- **154/1567** y **1511/1512/2512**: conservados; ver distribución por estación en `calidad_codigos.csv`. Todos los significados oficiales requieren confirmación.
+- Banderas propuestas: `HUECO`, `CENTINELA`, `RANGO`, `SALTO`, `CONGELADO`, `COHERENCIA`, `MAD`, con fecha, versión, prueba y estado pendiente/revisado/confirmado. Un minuto puede tener varias etiquetas.
+
+## D · Relaciones
+
+Dentro de estación, Spearman en escala horaria: `vv–vv_max` 0.965, `h–t` −0.911, `p1–p2` 0.890. 803 y 6004 no tienen pares físicos internos en este extracto; se contrasta por calidad y ciclo. Spearman capta orden monotónico y es menos dependiente de magnitud; la frecuencia de ceros produce empates, por lo cual se conservan n, Pearson y análisis de sensibilidad.
+
+Hipótesis: la lluvia antecede cambios en nivel solo si el pluviómetro representa la cuenca pertinente. En este par, el máximo Spearman positivo para lluvia y nivel en las horas −12 a +12 ocurre a 0 h: 0.132 crudo y 0.104 sin ciclo; con diferencia a una hora, ~0.164. No se establece un adelanto operativo. La comparación usa horas nominales, no presume cercanía o cuenca común; conectar shapefile oficial, cota/distancia y área de aporte antes de generalizar. No se reportan p-valores de pruebas IID sobre series autocorrelacionadas.
+
+Radiación–t a lag 0 baja de 0.608 a 0.244 al remover medianas horarias; parte del vínculo es ciclo compartido. En el alineamiento crudo, el máximo positivo aparece a −3 h (ρ 0.824), temporalmente sospechoso. Si solo como sensibilidad se interpreta radiación como UTC y se corre −5 h para compararla con hora Colombia, ese máximo cambia a +2 h; tras remover ciclo, el máximo positivo es +1 h (ρ 0.388). Es evidencia de fragilidad, no prueba del reloj real ni de un efecto causal. Rezago positivo significa X antecediendo Y. Revisar metadatos y sincronización antes de modelar relaciones causales.
+
+## E–F · Uso responsable
+
+El tablero presenta estado de la ventana completa, resumen por hora y vista filtrable de eventos por estación, variable, fechas, regla y severidad. Los pronósticos visibles son retrospectivos fuera de muestra, no predicciones operativas para hoy. Si hubiera más tiempo: alertas basadas en tiempo de ingesta, más estaciones con georreferencia, anotación operativa de eventos reales y pruebas de usabilidad y accesibilidad en navegador.

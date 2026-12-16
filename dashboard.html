@@ -1,0 +1,70 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIATA | Observatorio de calidad</title>
+<style>
+:root{color-scheme:light;--ink:#17283b;--teal:#007995;--paper:#f1f7fa;--line:#d0e0e8}*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;color:var(--ink);background:var(--paper)}header{background:#122d48;color:#fff;padding:32px max(20px,calc((100% - 1120px)/2))}header h1{margin:6px 0;font-size:clamp(24px,5vw,42px)}header p{margin:0;color:#bfebfa}main{max-width:1150px;margin:auto;padding:20px}section{background:white;border:1px solid var(--line);border-radius:15px;padding:18px;margin:0 0 18px}h2{margin:0 0 8px;color:#122d48}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}label{display:grid;gap:4px;font-size:.9rem}select,input{font:inherit;border:1px solid #9bb4c3;border-radius:6px;background:white;padding:7px}table{border-collapse:collapse;width:100%;font-size:.91rem}td,th{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line)}tbody tr:nth-child(even){background:#f2f8fa}.scroll{overflow:auto;max-height:310px}small,.note{color:#465d6b}svg{width:100%;height:auto;background:#fbfdff;border:1px solid var(--line);border-radius:9px}kbd{background:#e4f0f8;padding:2px 6px}.ok{color:#075777}.warn{color:#7a4700}.crit{color:#a32d54}footer{font-size:.9rem;padding:10px}strong{font-weight:680}
+</style>
+<header><p>PROTOTIPO · RED HIDROMETEOROLÓGICA · 4 ESTACIONES</p><h1>Observatorio de calidad</h1><p>Datos de evaluación · dic. 2025–abr. 2026 · No es un sistema de alerta</p></header>
+<main><section><h2>1. Salud de la red</h2><p class="note">Ventana completa. Completitud: ≥99.5 / ≥98%; conformidad: ≥99.5 / ≥98%; unicidad: 100 / ≥99.9%. Por debajo del segundo umbral: crítico. Conformidad no equivale a exactitud.</p><div class="scroll" id="health"></div></section>
+<section><h2>2. Serie y pronóstico</h2><div class="toolbar"><label>Estación<select id="st"></select></label><label>Variable<select id="vr"></select></label><label>Desde<input type="date" id="start" value="2026-04-07"></label><label>Hasta (inclusive)<input type="date" id="end" value="2026-04-12"></label></div>
+<p class="note" id="info"></p><svg role="img" aria-label="Serie horaria, pronóstico e indicadores de calidad" id="series" viewBox="0 0 980 285"></svg><div class="scroll" id="detail"></div></section>
+<section><h2>3. Eventos para revisar</h2><p class="note">Tipo = hipótesis, no diagnóstico. Se cargan hasta 40 eventos por regla y variable (mayor duración); listado completo en outputs/eventos.csv.</p><div class="toolbar"><label>Regla<select id="rule"></select></label><label>Severidad<select id="sev"><option value="">Todas</option><option>Alta</option><option>Revisión</option></select></label></div><div class="scroll" id="events"></div></section>
+<section><h2>4. Relaciones y rezagos</h2><div class="toolbar"><label>Par de estaciones<select id="pair"></select></label><label>Transformación<select id="adj"><option value="original">Original</option><option value="sin_ciclo_diurno">Sin ciclo diurno</option><option value="diferencia_1h">Diferencia de 1 hora</option></select></label></div>
+<svg role="img" aria-label="Correlación de Spearman por rezago" id="lag" viewBox="0 0 980 210"></svg><p class="note" id="lagtext"></p><div class="scroll" id="relations"></div></section>
+<section><h2>5. Cómo leer el tablero</h2><p><strong>Fuente:</strong> extractos de la evaluación SIATA v1.1, con verificación SHA-256. Corte histórico: 30 de abril de 2026. Sin actualización en vivo. <strong>Reloj:</strong> horas nominales tal como fueron entregadas, sin confirmar zona; se muestra sensibilidad a un escenario UTC→COT para radiación. No interpretar los rezagos como causalidad.</p><p><strong>Calidad:</strong> 1 es el código modal, no una certificación; 2 y los demás códigos se conservan, sin significado oficial confirmado. Hueco es minuto sin registro en malla. Las banderas propias marcan revisión, no fallas confirmadas. Pronósticos de una hora a partir de datos previos, con intervalo empírico nominal 90%.</p><div id="dict" class="scroll"></div></section><footer>Datos agregados. Los originales no se incluyen.</footer></main>
+<script src="outputs/datos.js"></script>
+<script>
+'use strict';
+const D=window.SIATA, E=id=>document.getElementById(id), NS=1000*3600;
+const f=(v,d=2)=>v==null?'—':Number(v).toFixed(d);
+const table=(h,rows)=>'<table><thead><tr>'+h.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const options=(n,rows)=>E(n).innerHTML=rows.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('');
+const localToMs=x=>Date.parse(x+'Z');
+const localISO=t=>new Date(t).toISOString().slice(0,16).replace('T',' ');
+const label={t:'Temperatura',h:'Humedad relativa',pr:'Presión',vv:'Velocidad de viento',vv_max:'Ráfaga máxima',dv:'Dirección del viento',dv_max:'Dirección de ráfaga',p:'Precipitación estación 367',p1:'Precipitación canal 1',p2:'Precipitación canal 2',radiacion:'Radiación',nivel:'Nivel'};
+const names={'367':'367 · Meteorología','803':'803 · Nivel','6004':'6004 · Radiación','35':'35 · Lluvia'};
+function chip(v,a,b){let i=v>=a?0:v>=b?1:2;return '<span class="'+['ok','warn','crit'][i]+'">'+f(v,4)+'% · '+['Aceptable','Alerta','Crítico'][i]+'</span>'}
+if(!D){E('info').textContent='No se encontraron las salidas. Ejecuta el pipeline según el README.';throw new Error('datos.js ausente')}
+E('health').innerHTML=table(['Estación','Variable','Completitud','Conformidad','Unicidad'],D.indicadores.map(r=>[r.estacion,label[r.variable],chip(r.completitud,99.5,98),chip(r.conformidad,99.5,98),chip(r.unicidad,100,99.9)]));
+E('dict').innerHTML=table(['Campo','Interpretación','Unidad pendiente de confirmación'],Object.entries(D.unidades).map(([k,v])=>[k,label[k],v]));
+options('st',Object.keys(D.series).map(k=>[k,names[k]]));E('st').value='6004';
+options('rule',['','CENTINELA','RANGO','SALTO','CONGELADO','COHERENCIA','MAD','HUECO'].map(x=>[x,x||'Todas']));
+const pairs=[...new Set(D.rezagos.map(z=>z.x+'→'+z.y))];options('pair',pairs.map(k=>[k,k]));
+const formatDate=x=>x.slice(0,16).replace('T',' ');
+const axes=(hi,lo,H,u)=>[0,1,2,3,4].map(i=>{let y=18+i*(H-53)/4;return '<path d="M62 '+y+' H963" stroke="#dce9ef"/><text x="57" y="'+(y+4)+'" text-anchor="end" fill="#43576b" font-size="11">'+f(hi+(lo-hi)*i/4,u)+'</text>'}).join('');
+function drawSeries(){
+ const id=E('st').value,v=E('vr').value,data=D.series[id][v],start=localToMs(E('start').value+'T00:00:00'),end=localToMs(E('end').value+'T00:00:00')+24*NS,base=localToMs(D.inicio);
+ const rows=data.flatMap((r,i)=>{const t=base+i*NS;return t>=start&&t<end?[[t,...r]]:[]});
+ const pred=D.pronosticos.filter(r=>r.variable===v&&localToMs(r.fecha)>=start&&localToMs(r.fecha)<end);
+ const vals=rows.map(r=>r[1]).filter(x=>x!=null).concat(pred.flatMap(r=>[r.inferior,r.superior]).filter(x=>x!=null));
+ const direction=['dv','dv_max'].includes(v),isRain=['p','p1','p2'].includes(v);
+ const lo=direction||isRain||v==='radiacion'?0:Math.min(...vals), hi=direction?360:Math.max(...vals);
+ const span=hi-lo||1,x=t=>62+901*(t-start)/Math.max(NS,end-start), y=n=>18+232*(hi-n)/span;
+ E('info').textContent=label[v]+' · '+D.unidades[v]+(isRain?' (total por hora; solo con 60 min válidos)':'')+' | Azul: observado; morado: pronóstico e intervalo; gris: huecos; naranja: regla/MAD; rombo: código fuente ≠1.'+(pred.length?' Modelo: '+D.modelos[v]+'.':' Sin pronósticos para este rango/variable.');
+ if(!rows.length||!Number.isFinite(lo)||!Number.isFinite(hi)){E('series').innerHTML='<text x="65" y="70">Sin valores en el rango seleccionado.</text>'}
+ else {
+ let path='',prev=null;
+ for(const [t,n] of rows){if(n==null){prev=null;continue;}path+=(prev==null||(direction&&Math.abs(prev-n)>180)?'M':'L')+x(t).toFixed(1)+' '+y(n).toFixed(1)+' ';prev=n;}
+ let shapes='';
+ for(const [t,v0,g,a,b] of rows){if(g)shapes+='<rect x="'+x(t)+'" y="18" width="'+Math.max(.7,x(t+NS)-x(t))+'" height="232" fill="#64758a" opacity=".20"/>';if(a)shapes+='<circle cx="'+x(t)+'" cy="'+(v0==null?248:y(v0))+'" r="2.7" fill="#ba6000"><title>'+localISO(t)+' · '+a+' alertas</title></circle>';if(b)shapes+='<path d="M'+x(t)+' 252l-3 4 3 4 3 -4z" fill="#19425a"><title>'+localISO(t)+' · '+b+' códigos distintos de 1</title></path>';}
+ let bands='', pp='';
+ for(const r of pred){const px=x(localToMs(r.fecha));if(r.inferior==null||r.superior==null)continue;bands+='<path d="M'+px+' '+y(r.inferior)+' V'+y(r.superior)+'" stroke="#9472d2" opacity=".43"/>';pp+='<circle cx="'+px+'" cy="'+y(r.pronostico)+'" r="1.55" fill="#5e329f"><title>'+formatDate(r.fecha)+' · '+f(r.pronostico)+'</title></circle>';}
+ let ticks=[0,1,2,3,4].map(i=>{let t=start+Math.min(end-start-NS,(end-start)*i/4);return '<text x="'+x(t)+'" y="274" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'" fill="#43576b" font-size="11">'+localISO(t).slice(0,10)+'</text>'}).join('');
+ const obs=(direction||isRain)?rows.filter(r=>r[1]!=null&&(!isRain||r[1]>0)).map(r=>direction?'<circle cx="'+x(r[0])+'" cy="'+y(r[1])+'" r="1.7" fill="#007995"/>':'<path d="M'+x(r[0])+' '+y(0)+' V'+y(r[1])+'" stroke="#007995" stroke-width="1.9"/>').join(''):'<path d="'+path+'" fill="none" stroke="#007995" stroke-width="1.6"/>';
+ E('series').innerHTML=axes(hi,lo,285,hi>100?0:1)+bands+obs+pp+shapes+ticks;
+ }
+ const annotated=rows.filter(r=>r[2]||r[3]||r[4]);
+ E('detail').innerHTML=annotated.length?table(['Hora nominal','Minutos sin registro','Minutos marcados','Códigos fuente ≠1'],annotated.slice(0,150).map(r=>[localISO(r[0]),r[2],r[3],r[5]||'—'])):'<small>Sin marcas en el rango.</small>';
+ const e=D.eventos.filter(z=>String(z.estacion)===id&&z.variable===v&&localToMs(z.inicio)<end&&localToMs(z.fin)>=start&&(!E('rule').value||z.regla===E('rule').value)&&(!E('sev').value||z.severidad===E('sev').value));
+ E('events').innerHTML=e.length?table(['Inicio','Fin','Minutos','Regla','Tipo posible','Severidad'],e.map(z=>[formatDate(z.inicio),formatDate(z.fin),z.minutos,z.regla,z.tipo_hipotesis,z.severidad])):'No se encontraron eventos con esos filtros.';
+}
+function updateVars(){options('vr',Object.keys(D.series[E('st').value]).map(v=>[v,label[v]]));const pref={'367':'t','803':'nivel','6004':'radiacion','35':'p1'}[E('st').value];E('vr').value=pref;drawSeries()}
+function drawLag(){
+ const p=E('pair').value,t=E('adj').value,d=D.rezagos.filter(r=>r.x+'→'+r.y===p&&r.transformacion===t),x=i=>62+901*(i+12)/24,y=i=>18+157*(1-i)/2;
+ E('lag').innerHTML=axes(1,-1,210,1)+'<path d="M62 '+y(0)+' H963" stroke="#637687"/>'+d.filter(q=>q.spearman!=null).map(q=>'<circle cx="'+x(q.lag_h)+'" cy="'+y(q.spearman)+'" r="4" fill="#007995"><title>'+q.lag_h+' h · '+f(q.spearman,3)+' · n='+q.n+'</title></circle>').join('')+[-12,-6,0,6,12].map(i=>'<text x="'+x(i)+'" y="196" text-anchor="middle" font-size="13">'+i+' h</text>').join('');
+ const peak=d.filter(q=>q.spearman!=null).sort((a,b)=>Math.abs(b.spearman)-Math.abs(a.spearman))[0];
+ E('lagtext').textContent='Spearman. Rezago positivo: X precede a Y. '+(peak?'Mayor |ρ|: '+f(peak.spearman,3)+' a '+peak.lag_h+' h (n='+peak.n+').':'');
+ E('relations').innerHTML=table(['X','Y','Transformación','ρ Spearman','Pares'],D.corr.filter(r=>r.ambito==='entre_estaciones'&&r.metodo==='spearman').map(r=>[r.x,r.y,r.transformacion,f(r.r,3),r.n]));
+}
+E('st').onchange=updateVars;for(const i of ['vr','start','end','rule','sev'])E(i).onchange=drawSeries;
+for(const i of ['pair','adj'])E(i).onchange=drawLag;updateVars();drawLag();
+</script></html>
