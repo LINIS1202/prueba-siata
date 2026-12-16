@@ -1,0 +1,10 @@
+/data/raw/
+/Estacion_*.csv
+**/Estacion_*.csv
+**/datos_prueba_tecnica_SIATA.zip
+**/Prueba_Tec_SIATA.pdf
+.venv/
+__pycache__/
+.pytest_cache/
+.env*
+.DS_Store
