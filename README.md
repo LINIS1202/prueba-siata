@@ -1,6 +1,6 @@
 # Evaluación técnica SIATA · Calidad y series de tiempo
 
-Solución reproducible de trabajo para revisión de la candidata. No es un producto operativo ni una alerta. No contiene los CSV crudos, el ZIP de datos ni el PDF del enunciado.
+Esta entrega reúne las respuestas de la primera parte y un análisis de las series de SIATA. Incluye el código, el tablero y un resumen ejecutivo. Para empezar, puedes leer el [resumen ejecutivo](docs/resumen_ejecutivo.pdf) o abrir el tablero con las salidas incluidas. Los resultados son para esta evaluación; no deben usarse para emitir alertas.
 
 ## Ejecutar
 
@@ -36,4 +36,4 @@ Ingesta con fecha de observación, fecha de recepción, llave idempotente y esqu
 
 ### Sobre los datos y la entrega
 
-Extractos de la prueba SIATA v1.1, de uso exclusivo para esta evaluación; no se redistribuyen. Antes de publicar, revisa el manifiesto, verifica con `git status --ignored` y `git ls-files` que no se versionó ninguna entrada original, y prueba el tablero en un clon local. La publicación del repo y el envío del enlace quedan a cargo de la candidata. Si ya se subió un original, no basta con borrarlo del árbol: detener la publicación y limpiar el historial antes de compartirlo.
+Los extractos originales son de uso exclusivo para esta evaluación. Este repositorio no incluye los cuatro CSV originales, el ZIP de datos ni el PDF del enunciado. Las tablas de `outputs/` son resultados del análisis. Los pasos de arriba permiten volver a generarlas si ya tienes los archivos de entrada.
